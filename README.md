@@ -8,11 +8,16 @@ parallax backgrounds for your games.
 > **Fork of [bevy-parallax](https://github.com/Corrosive-Games/bevy-parallax)** — rewritten for Bevy 0.20 with a new
 > component-based API
 
+Upgrading? See [MIGRATION.md](MIGRATION.md).
+
 ## Usage
 
 ### Basic setup
 
 Add the plugin and spawn a camera with `ParallaxCamera`. Attach `ParallaxLayer` components as children.
+The recommended way is [BSN](https://docs.rs/bevy/0.20/bevy/scene/index.html) (requires bevy's `bevy_scene` feature,
+enabled by default). Every component in this crate can be used and field-patched inside `bsn!`: fields you don't
+mention keep their defaults.
 
 ```rust,no_run
 use bevy::prelude::*;
@@ -25,30 +30,41 @@ fn main() {
     App::new()
         .add_plugins(DefaultPlugins.set(ImagePlugin::default_nearest()))
         .add_plugins(ParallaxPlugin)
-        .add_systems(Startup, setup)
+        .add_systems(Startup, scene.spawn())
         .add_systems(Update, move_camera.before(ParallaxSystems))
         .run();
 }
 
-fn setup(mut commands: Commands) {
-    commands.spawn((
-        Camera2d,
-        ParallaxCamera::default(),
-        children![
-            ParallaxLayer::new("sky.png", 0.9)
-                .with_tile_size(UVec2::new(384, 216))
-                .with_repeat(LayerRepeat::horizontal())
-                .with_z(-2.0),
-            ParallaxLayer::new("mountains.png", 0.5)
-                .with_tile_size(UVec2::new(320, 240))
-                .with_repeat(LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally))
-                .with_z(-1.0),
-            ParallaxLayer::new("ground.png", 0.0)
-                .with_tile_size(UVec2::new(640, 360))
-                .with_repeat(LayerRepeat::horizontal())
-                .with_z(0.0),
-        ],
-    ));
+fn scene() -> impl Scene {
+    bsn! {
+        Camera2d
+        ParallaxCamera
+        Children [
+            ParallaxLayer {
+                path: "sky.png",
+                speed: Vec2::splat(0.9),
+                tile_size: UVec2::new(384, 216),
+                repeat: LayerRepeat::horizontal(),
+                z: -2.0,
+            }
+            --
+            ParallaxLayer {
+                path: "mountains.png",
+                speed: Vec2::splat(0.5),
+                tile_size: UVec2::new(320, 240),
+                repeat: LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally),
+                z: -1.0,
+            }
+            --
+            ParallaxLayer {
+                path: "ground.png",
+                speed: Vec2::ZERO,
+                tile_size: UVec2::new(640, 360),
+                repeat: LayerRepeat::horizontal(),
+                z: 0.0,
+            }
+        ]
+    }
 }
 
 fn move_camera(
@@ -70,26 +86,42 @@ fn move_camera(
 }
 ```
 
-### ParallaxLayer builder API
+### ParallaxLayer fields and builder API
+
+In `bsn!`, set fields directly (`ParallaxLayer { path: "sky.png", speed: Vec2::splat(0.9), z: -2.0 }`).
+Without BSN, the builder API works with plain `commands.spawn` / `children![]`:
+
+```rust,ignore
+commands.spawn((
+    Camera2d,
+    ParallaxCamera::default(),
+    children![
+        ParallaxLayer::new("sky.png", 0.9)
+            .with_tile_size(UVec2::new(384, 216))
+            .with_repeat(LayerRepeat::horizontal())
+            .with_z(-2.0),
+    ],
+));
+```
 
 `ParallaxLayer::new(path, speed)` creates a layer. `speed` is applied uniformly to both axes:
 - `0.0` — layer is fixed to the camera (no parallax effect)
 - `1.0` — layer is fixed in world space (full parallax)
 
-| Method | Description |
-|:-------|:------------|
-| `.with_tile_size(UVec2)` | Size of a single tile in the texture atlas |
-| `.with_repeat(LayerRepeat)` | Tiling axes and mirroring strategy |
-| `.with_scale(Vec2)` | World-space scale of each tile |
-| `.with_z(f32)` | Z depth of this layer |
-| `.with_position(Vec2)` | Initial world-space position offset |
-| `.with_speed_2d(Vec2)` | Independent X/Y parallax speed |
-| `.with_color(Color)` | Tint color applied to all tiles |
-| `.with_flip(bool, bool)` | Horizontal and vertical flip |
-| `.with_cols(usize)` | Number of atlas columns (sprite-sheets) |
-| `.with_rows(usize)` | Number of atlas rows (sprite-sheets) |
-| `.with_index(usize)` | Starting atlas frame index |
-| `.with_animation(Animation)` | Sprite-sheet animation |
+| Method | Field | Description |
+|:-------|:------|:------------|
+| `.with_tile_size(UVec2)` | `tile_size` | Size of a single tile in the texture atlas |
+| `.with_repeat(LayerRepeat)` | `repeat` | Tiling axes and mirroring strategy |
+| `.with_scale(Vec2)` | `scale` | World-space scale of each tile |
+| `.with_z(f32)` | `z` | Z depth of this layer |
+| `.with_position(Vec2)` | `position` | Initial world-space position offset |
+| `.with_speed_2d(Vec2)` | `speed` | Independent X/Y parallax speed |
+| `.with_color(Color)` | `color` | Tint color applied to all tiles |
+| `.with_flip(bool, bool)` | `flip` | Horizontal and vertical flip |
+| `.with_cols(usize)` | `cols` | Number of atlas columns (sprite-sheets) |
+| `.with_rows(usize)` | `rows` | Number of atlas rows (sprite-sheets) |
+| `.with_index(usize)` | `index` | Starting atlas frame index |
+| `.with_animation(Animation)` | `animation` | Sprite-sheet animation |
 
 ### Tiling
 
@@ -139,6 +171,21 @@ CameraFollow::pid(player_entity, &PID::new(0.1, 0.05, 0.001))
 // Offset the follow target
 CameraFollow::new(player_entity).with_offset(Vec2::new(0., 40.))
 ```
+
+In BSN, the target can be a `#Name` reference to an entity spawned in the same scene:
+
+```rust,ignore
+bsn_list! {
+    #Player
+    Sprite { image: "player.png" }
+    --
+    Camera2d
+    ParallaxCamera
+    CameraFollow { target: #Player, offset: Vec2::new(0., 40.) }
+}
+```
+
+To stop following, remove the `CameraFollow` component.
 
 ### Camera limits
 
@@ -202,14 +249,14 @@ To disable the built-in animation system:
 
 ```toml
 [dependencies]
-bevy_parallaxium = { version = "0.5", default-features = false }
+bevy_parallaxium = { version = "0.6", default-features = false }
 ```
 
 ## Compatible Bevy versions
 
 | Bevy version | `bevy_parallaxium` version |
 |:-------------|:--------------------------|
-| `0.20`       | `0.5`                     |
+| `0.20`       | `0.5` – `0.6`             |
 | `0.19`       | `0.4`                     |
 | `0.18`       | `0.3`                     |
 | `0.17`       | `0.1` – `0.2`             |

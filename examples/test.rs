@@ -1,3 +1,4 @@
+use bevy::image::TextureAtlasTemplate;
 use bevy::prelude::*;
 use bevy_parallaxium::{
     CameraFollow, LayerRepeat, ParallaxCamera, ParallaxLayer, ParallaxPlugin, ParallaxSystems, RepeatStrategy, ViewDirection,
@@ -43,12 +44,12 @@ fn main() {
         .run();
 }
 
-#[derive(Component)]
+#[derive(Component, Clone, Default)]
 struct Player {
     speed: f32,
 }
 
-#[derive(Component)]
+#[derive(Component, Clone, Default)]
 struct Sun;
 
 #[derive(Resource)]
@@ -59,7 +60,7 @@ struct SunTimer {
     end_y: f32,
 }
 
-#[derive(Component)]
+#[derive(Component, Clone)]
 struct PlayerAnim {
     row: usize,
     col: usize,
@@ -78,7 +79,7 @@ impl Default for PlayerAnim {
     }
 }
 
-fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
+fn setup(mut commands: Commands, mut layouts: ResMut<Assets<TextureAtlasLayout>>) {
     let layout = layouts.add(TextureAtlasLayout::from_grid(
         UVec2::splat(32),
         ATLAS_COLUMNS as u32,
@@ -86,68 +87,89 @@ fn setup(mut commands: Commands, asset_server: Res<AssetServer>, mut layouts: Re
         None,
         None,
     ));
+    commands.spawn_scene_list(scene(layout));
+}
 
-    let player = commands
-        .spawn((
-            Sprite {
-                image: asset_server.load("MiniKingMan.png"),
-                texture_atlas: Some(TextureAtlas { layout, index: 1 }),
-                ..default()
-            },
-            Transform::from_xyz(0., -80., 1.).with_scale(Vec3::splat(1.0)),
-            Player { speed: 100.0 },
-            PlayerAnim::default(),
-        ))
-        .id();
-
-    commands.spawn((
-        Camera2d,
-        Projection::Orthographic(OrthographicProjection {
-            scale: 1.0 / 3.0,
-            ..OrthographicProjection::default_2d()
-        }),
-        ParallaxCamera::default(),
-        CameraFollow::new(player).with_offset(Vec2::new(0., 40.)),
-        children![
-            // Sky — barely scrolls, nearly pinned to camera
-            (
-                ParallaxLayer::new("sunny.png", 0.95)
-                    .with_tile_size(UVec2::new(50, 50))
-                    .with_repeat(LayerRepeat::None)
-                    .with_position(Vec2::new(20., 90.))
-                    .with_z(-5.0),
-                Sun
-            ),
-            ParallaxLayer::new("sky.png", 0.95)
-                .with_tile_size(UVec2::new(384, 216))
-                .with_repeat(LayerRepeat::horizontal())
-                .with_position(Vec2::new(0., 30.))
-                .with_z(-6.0),
+fn scene(player_layout: Handle<TextureAtlasLayout>) -> impl SceneList {
+    let projection = Projection::Orthographic(OrthographicProjection {
+        scale: 1.0 / 3.0,
+        ..OrthographicProjection::default_2d()
+    });
+    bsn_list! {
+        #Player
+        Sprite {
+            image: "MiniKingMan.png",
+            texture_atlas: {TextureAtlasTemplate { layout: player_layout.clone().into(), index: 1 }},
+        }
+        Transform::from_xyz(0., -80., 1.)
+        Player { speed: 100.0 }
+        PlayerAnim
+        --
+        Camera2d
+        projection
+        ParallaxCamera
+        CameraFollow { target: #Player, offset: Vec2::new(0., 40.) }
+        Children [
+            // Sun — barely scrolls, nearly pinned to camera
+            ParallaxLayer {
+                path: "sunny.png",
+                speed: Vec2::splat(0.95),
+                tile_size: UVec2::new(50, 50),
+                repeat: LayerRepeat::None,
+                position: Vec2::new(20., 90.),
+                z: -5.0,
+            }
+            Sun
+            --
+            // Sky
+            ParallaxLayer {
+                path: "sky.png",
+                speed: Vec2::splat(0.95),
+                tile_size: UVec2::new(384, 216),
+                repeat: LayerRepeat::horizontal(),
+                position: Vec2::new(0., 30.),
+                z: -6.0,
+            }
+            --
             // Near clouds
-            ParallaxLayer::new("near-clouds.png", 0.55)
-                .with_tile_size(UVec2::new(144, 240))
-                .with_repeat(LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally))
-                .with_position(Vec2::new(0., 0.))
-                .with_z(-4.0),
-            // // Mountains
-            ParallaxLayer::new("mountains.png", 0.4)
-                .with_tile_size(UVec2::new(320, 240))
-                .with_position(Vec2::new(0., 10.))
-                .with_repeat(LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally))
-                .with_z(-3.0),
+            ParallaxLayer {
+                path: "near-clouds.png",
+                speed: Vec2::splat(0.55),
+                tile_size: UVec2::new(144, 240),
+                repeat: LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally),
+                z: -4.0,
+            }
+            --
+            // Mountains
+            ParallaxLayer {
+                path: "mountains.png",
+                speed: Vec2::splat(0.4),
+                tile_size: UVec2::new(320, 240),
+                position: Vec2::new(0., 10.),
+                repeat: LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally),
+                z: -3.0,
+            }
+            --
             // Trees — close foreground, strong parallax
-            ParallaxLayer::new("trees.png", 0.1)
-                .with_tile_size(UVec2::new(240, 240))
-                .with_position(Vec2::new(0., 0.))
-                .with_repeat(LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally))
-                .with_z(-2.0),
-            ParallaxLayer::new("ground.png", 0.0)
-                .with_tile_size(UVec2::new(640, 360))
-                .with_repeat(LayerRepeat::horizontal())
-                .with_position(Vec2::new(0., 35.))
-                .with_z(-1.0),
-        ],
-    ));
+            ParallaxLayer {
+                path: "trees.png",
+                speed: Vec2::splat(0.1),
+                tile_size: UVec2::new(240, 240),
+                repeat: LayerRepeat::horizontally(RepeatStrategy::MirrorHorizontally),
+                z: -2.0,
+            }
+            --
+            // Ground — fixed to the camera
+            ParallaxLayer {
+                path: "ground.png",
+                speed: Vec2::ZERO,
+                tile_size: UVec2::new(640, 360),
+                repeat: LayerRepeat::horizontal(),
+                position: Vec2::new(0., 35.),
+                z: -1.0,
+            }
+        ]
+    }
 }
 
 /// Moves the player with A/D or arrow keys and switches animation row.

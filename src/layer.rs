@@ -144,7 +144,9 @@ impl Animation {
 }
 
 /// Core component for a parallax layer. Spawn as a child of a camera with `ParallaxCamera`.
-#[derive(Component)]
+///
+/// Implements [`Default`] + [`Clone`], so it can be used (and field-patched) directly in `bsn!`.
+#[derive(Component, Clone)]
 pub struct ParallaxLayer {
     /// Path to the texture asset
     pub path: String,
