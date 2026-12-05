@@ -80,7 +80,9 @@ impl ViewDirection {
 }
 
 /// Attach to a camera to enable parallax scrolling on its child `ParallaxLayer` entities.
-#[derive(Component)]
+///
+/// Implements [`Default`] + [`Clone`], so it can be used (and field-patched) directly in `bsn!`.
+#[derive(Component, Clone)]
 pub struct ParallaxCamera {
     pub render_layer: u8,
     pub limits: Vec2Limit,

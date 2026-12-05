@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
-#[derive(Component)]
+#[derive(Component, Clone, Default)]
 pub struct SpriteFrameUpdate {
     pub index: usize,
     pub total: usize,
