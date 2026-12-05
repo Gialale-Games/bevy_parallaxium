@@ -65,7 +65,7 @@ impl PID {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub enum RotationStrategy {
     #[default]
     None,
@@ -180,6 +180,7 @@ impl LinearAxisStrategy {
     }
 }
 
+#[derive(Default, Clone)]
 pub struct TranslationStrategy {
     pub x: LinearAxisStrategy,
     pub y: LinearAxisStrategy,
@@ -198,31 +199,29 @@ impl TranslationStrategy {
     }
 }
 
-#[derive(Component)]
+/// Makes a `ParallaxCamera` follow another entity.
+///
+/// Derives [`FromTemplate`], so in `bsn!` the target can be a named entity reference:
+/// `CameraFollow { target: #Player }`. Spawning a scene that doesn't set `target` fails.
+///
+/// To stop following, remove this component.
+#[derive(Component, FromTemplate)]
 pub struct CameraFollow {
-    /// The entity to follow. `None` disables following.
-    pub target: Option<Entity>,
+    /// The entity to follow.
+    pub target: Entity,
     pub translation_strategy: TranslationStrategy,
     pub rotation_strategy: RotationStrategy,
     pub offset: Vec2,
 }
 
-impl Default for CameraFollow {
-    fn default() -> Self {
-        Self {
-            target: None,
-            translation_strategy: TranslationStrategy::new(LinearAxisStrategy::Fixed, LinearAxisStrategy::Fixed),
-            rotation_strategy: RotationStrategy::None,
-            offset: Vec2::ZERO,
-        }
-    }
-}
-
 impl CameraFollow {
+    /// Follows `entity` with fixed translation and no rotation.
     pub fn new(entity: Entity) -> Self {
         Self {
-            target: Some(entity),
-            ..default()
+            target: entity,
+            translation_strategy: TranslationStrategy::default(),
+            rotation_strategy: RotationStrategy::None,
+            offset: Vec2::ZERO,
         }
     }
 
@@ -243,68 +242,61 @@ impl CameraFollow {
 
     pub fn fixed(entity: Entity) -> Self {
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(LinearAxisStrategy::Fixed, LinearAxisStrategy::Fixed),
             rotation_strategy: RotationStrategy::Fixed,
-            ..default()
+            ..Self::new(entity)
         }
     }
 
     pub fn proportional(entity: Entity, value: f32) -> Self {
         let axis_strategy = LinearAxisStrategy::P(value);
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(axis_strategy.clone(), axis_strategy),
             rotation_strategy: RotationStrategy::P(value),
-            ..default()
+            ..Self::new(entity)
         }
     }
 
     pub fn pid(entity: Entity, pid: &PID) -> Self {
         let axis_strategy = pid.create_linear();
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(axis_strategy.clone(), axis_strategy),
             rotation_strategy: pid.create_radial(),
-            ..default()
+            ..Self::new(entity)
         }
     }
 
     pub fn pid_xyz(entity: Entity, x: &PID, y: &PID, z: &PID) -> Self {
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(x.create_linear(), y.create_linear()),
             rotation_strategy: z.create_radial(),
-            ..default()
+            ..Self::new(entity)
         }
     }
 
     pub fn fixed_translation(entity: Entity) -> Self {
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(LinearAxisStrategy::Fixed, LinearAxisStrategy::Fixed),
             rotation_strategy: RotationStrategy::None,
-            ..default()
+            ..Self::new(entity)
         }
     }
 
     pub fn proportional_translation(entity: Entity, value: f32) -> Self {
         let axis_strategy = LinearAxisStrategy::P(value);
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(axis_strategy.clone(), axis_strategy),
             rotation_strategy: RotationStrategy::None,
-            ..default()
+            ..Self::new(entity)
         }
     }
 
     pub fn pid_translation(entity: Entity, pid: PID) -> Self {
         let axis_strategy = pid.create_linear();
         Self {
-            target: Some(entity),
             translation_strategy: TranslationStrategy::new(axis_strategy.clone(), axis_strategy),
             rotation_strategy: RotationStrategy::None,
-            ..default()
+            ..Self::new(entity)
         }
     }
 }
@@ -316,10 +308,7 @@ pub fn camera_follow_system(
     mut event_writer: MessageWriter<ParallaxMoveEvent>,
 ) -> Result {
     for (camera, camera_transform, mut follow) in query.iter_mut() {
-        let Some(target_entity) = follow.target else {
-            continue;
-        };
-        if let Ok(target_transform) = transform_query.get(target_entity) {
+        if let Ok(target_transform) = transform_query.get(follow.target) {
             let seconds = time.delta_secs();
             let target = target_transform.mul_transform(Transform::from_translation(follow.offset.extend(0.)));
             let camera_movement =
